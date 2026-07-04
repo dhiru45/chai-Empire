@@ -6,11 +6,13 @@ import { HEADLINES, MASTHEAD } from '../../content/newspaper'
 import { money } from '../core/money'
 import { Rng } from '../core/rng'
 import type { World } from '../core/world'
+import { rollDecision } from './decisionSystem'
+import { effectivePackPrice, rollDealOffers } from './supplierSystem'
 
-/** Today's price per unit (₹/g or ₹/ml) for each ingredient. */
+/** Today's price per unit (₹/g or ₹/ml) for each ingredient, deal discounts included. */
 export function unitPrices(world: World): Record<IngredientId, number> {
   return Object.fromEntries(
-    INGREDIENT_IDS.map((i) => [i, world.market.packPrices[i] / INGREDIENTS[i].packSize]),
+    INGREDIENT_IDS.map((i) => [i, effectivePackPrice(world, i) / INGREDIENTS[i].packSize]),
   ) as Record<IngredientId, number>
 }
 
@@ -67,6 +69,9 @@ export function rollNewDay(world: World): void {
   const events = new Rng(world.rng.events)
   composeNewspaper(world, events)
   world.rng.events = events.state
+
+  rollDealOffers(world)
+  rollDecision(world)
 }
 
 /**

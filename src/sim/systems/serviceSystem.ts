@@ -1,12 +1,18 @@
 import { ECONOMY } from '../../content/balance/economy'
+import { EQUIPMENT_BALANCE } from '../../content/balance/equipment'
+import { STAFF_BALANCE } from '../../content/balance/staff'
 import { CUSTOMERS_BY_ID } from '../../content/customers'
 import { type IngredientId } from '../../content/ingredients'
 import { RECIPES } from '../../content/recipes'
 import type { SimEvent } from '../core/events'
 import { money } from '../core/money'
+import { Rng } from '../core/rng'
 import type { World } from '../core/world'
 import { loseCustomer } from './customerSystem'
+import { degradeEquipment, rollJam } from './equipmentSystem'
 import { unitPrices } from './marketSystem'
+import { activeStaff } from './staffSystem'
+import { advanceStoryOnServe } from './storySystem'
 
 function hasIngredients(world: World, usage: Partial<Record<IngredientId, number>>): boolean {
   for (const [ing, amount] of Object.entries(usage)) {
@@ -41,20 +47,42 @@ function computeSatisfaction(quality: number, price: number, expected: number, w
   return Math.max(0, Math.min(1, s))
 }
 
+/** Ticks to brew one cup: the player's fixed baseline, or hired staff's skill/speed. */
+function ticksPerCup(world: World): number {
+  const staff = activeStaff(world)
+  if (!staff) return ECONOMY.serviceTicksPerCup
+  const weighted = staff.skill * 0.5 + staff.speed * 0.5
+  const frac = Math.max(
+    0,
+    Math.min(1, (weighted - STAFF_BALANCE.statMin) / (STAFF_BALANCE.statMax - STAFF_BALANCE.statMin)),
+  )
+  const ticks =
+    STAFF_BALANCE.ticksPerCupAtMinSkill -
+    frac * (STAFF_BALANCE.ticksPerCupAtMinSkill - STAFF_BALANCE.ticksPerCupAtMaxSkill)
+  return Math.max(1, Math.round(ticks))
+}
+
 /**
- * The cart brews one cup at a time (Tier 0: the player *is* the staff).
- * Each completed cup serves the front of the queue if stock allows;
- * out-of-stock customers walk off and cost loyalty — the price of a bad
- * morning purchasing plan.
+ * One cup per cooldown window, brewed by hired staff if any (Tier 0: the
+ * player is the staff). Equipment jams and staff mistakes are rolled here —
+ * both make understaffing/undermaintenance a visible, felt cost rather than
+ * a hidden stat.
  */
 export function tickService(world: World): SimEvent[] {
   const events: SimEvent[] = []
   const outlet = world.outlet
 
+  if (outlet.jamTicksRemaining > 0) {
+    outlet.jamTicksRemaining -= 1
+    return events
+  }
   if (outlet.serviceCooldown > 0) {
     outlet.serviceCooldown -= 1
     return events
   }
+
+  const staff = activeStaff(world)
+  const rng = new Rng(world.rng.staff)
 
   while (outlet.queue.length > 0) {
     const entry = outlet.queue[0]!
@@ -63,6 +91,24 @@ export function tickService(world: World): SimEvent[] {
       outlet.queue.shift()
       events.push(loseCustomer(world, entry.customerId, 'stock'))
       continue // try the next customer — they may want a cheaper cup we can still make
+    }
+
+    degradeEquipment(world)
+    if (rollJam(world, rng)) {
+      world.rng.staff = rng.state
+      outlet.jamTicksRemaining = EQUIPMENT_BALANCE.jamTicks
+      events.push({ type: 'EquipmentJammed' })
+      return events // the customer stays queued; patience keeps ticking
+    }
+
+    if (staff && staff.fatigue >= STAFF_BALANCE.mistakeFatigueThreshold && rng.chance(STAFF_BALANCE.mistakeChance)) {
+      outlet.queue.shift()
+      consumeIngredients(world, recipe.usage) // wasted cup — ingredients still spent
+      staff.fatigue = Math.min(100, staff.fatigue + STAFF_BALANCE.fatiguePerCup)
+      events.push(loseCustomer(world, entry.customerId, 'mistake'))
+      world.rng.staff = rng.state
+      outlet.serviceCooldown = ticksPerCup(world)
+      return events
     }
 
     outlet.queue.shift()
@@ -75,6 +121,7 @@ export function tickService(world: World): SimEvent[] {
     world.today.cogs = money(world.today.cogs + cogs)
     world.today.served += 1
     world.today.soldByRecipe[entry.recipeId] += 1
+    if (staff) staff.fatigue = Math.min(100, staff.fatigue + STAFF_BALANCE.fatiguePerCup)
 
     const def = CUSTOMERS_BY_ID.get(entry.customerId)
     const state = world.customers[entry.customerId]
@@ -103,9 +150,12 @@ export function tickService(world: World): SimEvent[] {
       price,
       satisfaction,
     })
-    outlet.serviceCooldown = ECONOMY.serviceTicksPerCup
+    events.push(...advanceStoryOnServe(world, entry.customerId, satisfaction))
+    world.rng.staff = rng.state
+    outlet.serviceCooldown = ticksPerCup(world)
     break // one cup per cooldown window
   }
 
+  world.rng.staff = rng.state
   return events
 }

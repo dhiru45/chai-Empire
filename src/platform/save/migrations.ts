@@ -4,8 +4,9 @@ import type { SimTime } from '../../sim/core/time'
 import {
   createWorldShell,
   WORLD_SCHEMA_VERSION,
-  type CompanyState,
+  type MenuItem,
   type PlayerState,
+  type QueueEntry,
   type World,
   type WorldMeta,
 } from '../../sim/core/world'
@@ -18,6 +19,11 @@ import { rollNewDay } from '../../sim/systems/marketSystem'
  *        no schemaVersion field — detected by shape)
  *   v2 = M0 foundation world (meta/time/player/company/rng only)
  *   v3 = M1 world (market, outlet, customer roster, day runtime)
+ *   v4 = M2 world (tier, staff, suppliers, quests, stories, decisions)
+ *
+ * Each step defines its own explicit input shape rather than reusing the
+ * *current* World types — that keeps old migrations correct even as those
+ * types grow new required fields for later milestones.
  *
  * Saves from a *newer* schema than this build are refused loudly (the caller
  * should offer export) — never merged heuristically, which is how the
@@ -43,12 +49,35 @@ interface LegacyPrototypeSave {
   settings?: { stallName?: string }
 }
 
-/** M0 world shape (schema v2). */
+interface LifetimeStatsV2 {
+  daysCompleted: number
+  customersServed: number
+  totalRevenue: number
+}
+
+/** M0 world shape (schema v2): meta/time/player/company/rng only. */
 interface WorldV2 {
   meta: WorldMeta
   time: SimTime
   player: PlayerState
-  company: CompanyState
+  company: { name: string; cash: number; lifetime: LifetimeStatsV2 }
+  rng: Record<string, number>
+}
+
+/** M1 world shape (schema v3): adds market/outlet/roster/day-runtime. */
+interface WorldV3 {
+  meta: WorldMeta
+  time: SimTime
+  player: PlayerState
+  company: { name: string; cash: number; lifetime: LifetimeStatsV2 }
+  market: { weather: string; packPrices: Record<string, number> }
+  outlet: {
+    menu: Record<string, MenuItem>
+    inventory: Record<string, number>
+    queue: QueueEntry[]
+    serviceCooldown: number
+  }
+  customers: World['customers']
   rng: Record<string, number>
 }
 
@@ -138,8 +167,49 @@ function migrateV2ToV3(v2: WorldV2): World {
     tick: Math.max(0, Math.floor(num(v2.time?.tick, 0))),
   }
   shell.player = v2.player
-  shell.company = v2.company
+  shell.company = { ...shell.company, name: v2.company.name, cash: v2.company.cash, lifetime: { ...shell.company.lifetime, ...v2.company.lifetime } }
   for (const [stream, state] of Object.entries(v2.rng)) {
+    if (stream in shell.rng && typeof state === 'number') {
+      shell.rng[stream as keyof typeof shell.rng] = state >>> 0
+    }
+  }
+  rollNewDay(shell)
+  return shell
+}
+
+/**
+ * v3 → v4: adds business tier, staff, suppliers, missions, stories, and
+ * dilemma cards. Mid-service queues aren't carried across a schema bump —
+ * like v2→v3, the world always resumes at a fresh, freshly-rolled morning.
+ */
+function migrateV3ToV4(v3: WorldV3): World {
+  const shell = createWorldShell({
+    seed: v3.meta.saveSeed,
+    playerName: v3.player.name,
+    companyName: v3.company.name,
+    createdAt: v3.meta.createdAt,
+  })
+  shell.meta = { ...v3.meta, schemaVersion: 4 }
+  shell.time = {
+    day: Math.max(1, Math.floor(num(v3.time?.day, 1))),
+    phase: 'morning',
+    minuteOfDay: TIME_BALANCE.openMinute,
+    tick: Math.max(0, Math.floor(num(v3.time?.tick, 0))),
+  }
+  shell.player = v3.player
+  shell.company = {
+    ...shell.company,
+    name: v3.company.name,
+    cash: v3.company.cash,
+    lifetime: { ...shell.company.lifetime, ...v3.company.lifetime },
+  }
+  shell.customers = v3.customers
+  shell.outlet = {
+    ...shell.outlet,
+    menu: v3.outlet.menu as World['outlet']['menu'],
+    inventory: v3.outlet.inventory as World['outlet']['inventory'],
+  }
+  for (const [stream, state] of Object.entries(v3.rng)) {
     if (stream in shell.rng && typeof state === 'number') {
       shell.rng[stream as keyof typeof shell.rng] = state >>> 0
     }
@@ -151,6 +221,7 @@ function migrateV2ToV3(v2: WorldV2): World {
 /** Ordered migration steps keyed by the version they migrate FROM. */
 const STEPS: Record<number, (world: never) => unknown> = {
   2: migrateV2ToV3 as (world: never) => unknown,
+  3: migrateV3ToV4 as (world: never) => unknown,
 }
 
 function runChain(world: unknown, fromVersion: number): World {
@@ -181,4 +252,4 @@ export function migrateToLatest(raw: unknown): World {
 }
 
 /** Exposed for tests. */
-export { migrateLegacyToV2, migrateV2ToV3 }
+export { migrateLegacyToV2, migrateV2ToV3, migrateV3ToV4 }

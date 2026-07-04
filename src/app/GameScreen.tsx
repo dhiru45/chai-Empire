@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { IngredientId } from '../content/ingredients'
 import type { RecipeId } from '../content/recipes'
+import type { SupplierId } from '../content/suppliers'
 import { gameController } from './GameController'
 import { StreetCanvas } from './StreetCanvas'
 import { useUiStore } from './store'
@@ -14,6 +15,9 @@ export function GameScreen() {
   const hud = useUiStore((s) => s.hud)
   const toast = useUiStore((s) => s.toast)
   const levelUp = useUiStore((s) => s.levelUp)
+  const questsOpen = useUiStore((s) => s.questsOpen)
+  const pendingDecision = useUiStore((s) => s.planning?.pendingDecision ?? null)
+  const offlineSummary = useUiStore((s) => s.offlineSummary)
 
   useEffect(() => {
     if (!toast) return
@@ -39,11 +43,20 @@ export function GameScreen() {
             Day {hud.day} · {hud.weatherEmoji} {hud.clock}
           </span>
         </div>
-        <div className="text-right">
-          <p className="text-sm font-bold text-gold">{rupees(hud.cash)}</p>
-          <p className="text-[0.65rem] text-muted">
-            Lv {hud.level} · {hud.xp}/{hud.xpForNext} XP
-          </p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="rounded-lg border border-brown px-2 py-1 text-xs text-gold"
+            onClick={() => gameController.toggleQuests(true)}
+          >
+            🎯 Quests
+          </button>
+          <div className="text-right">
+            <p className="text-sm font-bold text-gold">{rupees(hud.cash)}</p>
+            <p className="text-[0.65rem] text-muted">
+              Lv {hud.level} · {hud.xp}/{hud.xpForNext} XP
+            </p>
+          </div>
         </div>
       </header>
 
@@ -79,7 +92,118 @@ export function GameScreen() {
             </button>
           </div>
         </div>
+      ) : !levelUp && pendingDecision ? (
+        <DecisionModal decision={pendingDecision} />
       ) : null}
+      {questsOpen ? <QuestsModal /> : null}
+      {offlineSummary ? <OfflineSummaryModal summary={offlineSummary} /> : null}
+    </div>
+  )
+}
+
+function OfflineSummaryModal({
+  summary,
+}: {
+  summary: { daysSimulated: number; totalProfit: number; totalServed: number }
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6">
+      <div className="w-full max-w-xs rounded-2xl border border-gold bg-bg-surface p-6 text-center">
+        <p className="text-3xl">🌙</p>
+        <p className="mt-2 text-lg font-bold text-gold">While you were away</p>
+        <p className="mt-2 text-sm text-cream">
+          Your stall ran itself for {summary.daysSimulated} day{summary.daysSimulated > 1 ? 's' : ''}, serving{' '}
+          {summary.totalServed} customers on the plan you left behind.
+        </p>
+        <p className={`mt-2 text-base font-semibold ${summary.totalProfit >= 0 ? 'text-green' : 'text-red'}`}>
+          {rupees(summary.totalProfit)} net
+        </p>
+        <button
+          type="button"
+          className="mt-4 min-h-12 w-full rounded-xl bg-gold font-semibold text-black"
+          onClick={() => gameController.dismissOfflineSummary()}
+        >
+          Continue
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function DecisionModal({
+  decision,
+}: {
+  decision: { title: string; icon: string; prompt: string; options: Array<{ label: string; description: string }> }
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-orange bg-bg-surface p-5">
+        <p className="text-center text-3xl">{decision.icon}</p>
+        <p className="mt-2 text-center text-lg font-bold text-gold">{decision.title}</p>
+        <p className="mt-2 text-center text-sm text-cream">{decision.prompt}</p>
+        <div className="mt-4 flex flex-col gap-2">
+          {decision.options.map((opt, i) => (
+            <button
+              key={opt.label}
+              type="button"
+              className="min-h-14 rounded-xl border border-brown bg-bg-card px-3 py-2 text-left"
+              onClick={() => gameController.dispatch({ type: 'ResolveDecision', optionIndex: i })}
+            >
+              <p className="text-sm font-semibold text-cream">{opt.label}</p>
+              <p className="text-xs text-muted">{opt.description}</p>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function QuestsModal() {
+  const quests = useUiStore((s) => s.quests)
+  const active = quests.filter((q) => !q.completed)
+  const completed = quests.filter((q) => q.completed)
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center">
+      <div className="max-h-[80dvh] w-full max-w-md overflow-y-auto scroll-thin rounded-t-2xl border border-brown bg-bg-surface p-4 sm:rounded-2xl">
+        <div className="flex items-center justify-between">
+          <p className="text-lg font-bold text-gold">Quests</p>
+          <button
+            type="button"
+            className="min-h-10 min-w-10 rounded-lg border border-brown px-3 text-cream"
+            onClick={() => gameController.toggleQuests(false)}
+          >
+            ✕
+          </button>
+        </div>
+        <div className="mt-3 space-y-2">
+          {active.map((q) => (
+            <div key={q.id} className="rounded-lg bg-bg-card px-3 py-2">
+              <p className="text-sm font-semibold text-cream">{q.title}</p>
+              <p className="text-xs text-muted">{q.description}</p>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/40">
+                <div
+                  className="h-full bg-gold"
+                  style={{ width: `${Math.min(100, (q.progress / q.target) * 100)}%` }}
+                />
+              </div>
+              <p className="mt-1 text-[0.65rem] text-muted">
+                {Math.min(q.progress, q.target)}/{q.target} · ₹{q.rewardCash} + {q.rewardXp} XP
+              </p>
+            </div>
+          ))}
+          {completed.length > 0 ? (
+            <>
+              <p className="mt-3 text-xs uppercase tracking-widest text-muted">Completed</p>
+              {completed.map((q) => (
+                <div key={q.id} className="rounded-lg bg-bg-card/60 px-3 py-2 opacity-60">
+                  <p className="text-sm font-semibold text-cream line-through">{q.title}</p>
+                </div>
+              ))}
+            </>
+          ) : null}
+        </div>
+      </div>
     </div>
   )
 }
@@ -105,7 +229,8 @@ function MorningPanel() {
         {y ? (
           <p className="mt-2 text-center text-xs text-muted">
             Yesterday: served {y.served}, profit{' '}
-            <span className={y.profit >= 0 ? 'text-green' : 'text-red'}>{rupees(y.profit)}</span>
+            <span className={y.profit >= 0 ? 'text-green' : 'text-red'}>{rupees(y.profit)}</span> · reputation{' '}
+            {Math.round(y.reputation)}
           </p>
         ) : (
           <p className="mt-2 text-center text-xs text-muted">
@@ -113,6 +238,145 @@ function MorningPanel() {
           </p>
         )}
       </div>
+
+      {planning.supplierOffers.length > 0 ? (
+        <div className="mt-3 space-y-2">
+          {planning.supplierOffers.map((offer) => (
+            <div key={offer.supplierId} className="rounded-xl border border-gold/60 bg-bg-card p-3">
+              <p className="text-sm font-semibold text-gold">
+                {offer.emoji} {offer.name} offers a deal
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                {offer.discountPct}% off {offer.ingredientName} for {offer.durationDays} days — commit to buying at
+                least {offer.dailyMinPacks} pack{offer.dailyMinPacks > 1 ? 's' : ''}/day, or the deal breaks.
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  className="min-h-10 flex-1 rounded-lg bg-gold text-sm font-semibold text-black"
+                  onClick={() =>
+                    gameController.dispatch({
+                      type: 'RespondSupplierDeal',
+                      supplierId: offer.supplierId as SupplierId,
+                      accept: true,
+                    })
+                  }
+                >
+                  Accept
+                </button>
+                <button
+                  type="button"
+                  className="min-h-10 flex-1 rounded-lg border border-brown text-sm text-cream"
+                  onClick={() =>
+                    gameController.dispatch({
+                      type: 'RespondSupplierDeal',
+                      supplierId: offer.supplierId as SupplierId,
+                      accept: false,
+                    })
+                  }
+                >
+                  Decline
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {planning.stallUpgrade ? (
+        <div className="mt-3 rounded-xl border border-brown bg-bg-card p-3">
+          <p className="text-sm font-semibold text-gold">🏗️ Upgrade to a fixed stall</p>
+          <p className="mt-1 text-xs text-muted">
+            More seats, and you can finally hire help. Needs {planning.stallUpgrade.unlockServed} customers served
+            ({planning.stallUpgrade.servedSoFar}/{planning.stallUpgrade.unlockServed}) and {rupees(planning.stallUpgrade.cost)}.
+          </p>
+          <button
+            type="button"
+            className="mt-2 min-h-11 w-full rounded-lg bg-orange text-sm font-semibold text-white disabled:opacity-40"
+            disabled={!planning.stallUpgrade.eligible}
+            onClick={() => gameController.dispatch({ type: 'UpgradeToStall' })}
+          >
+            Upgrade for {rupees(planning.stallUpgrade.cost)}
+          </button>
+        </div>
+      ) : null}
+
+      <SectionTitle>Equipment</SectionTitle>
+      <div className="rounded-lg bg-bg-card px-3 py-2">
+        <div className="flex items-center justify-between text-sm">
+          <span>Kettle condition</span>
+          <span className={planning.equipment.condition < 35 ? 'text-red' : 'text-cream'}>
+            {planning.equipment.condition}%
+          </span>
+        </div>
+        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/40">
+          <div
+            className={`h-full ${planning.equipment.condition < 35 ? 'bg-red' : 'bg-green'}`}
+            style={{ width: `${planning.equipment.condition}%` }}
+          />
+        </div>
+        <button
+          type="button"
+          className="mt-2 min-h-10 w-full rounded-lg border border-brown text-sm text-cream disabled:opacity-40"
+          disabled={!planning.equipment.canRepair}
+          onClick={() => gameController.dispatch({ type: 'RepairEquipment' })}
+        >
+          Repair for {rupees(planning.equipment.repairCost)}
+        </button>
+      </div>
+
+      {planning.tier >= 1 ? (
+        <>
+          <SectionTitle>Staff</SectionTitle>
+          {planning.staff.hired.length > 0 ? (
+            planning.staff.hired.map((s) => (
+              <div key={s.id} className="rounded-lg bg-bg-card px-3 py-2">
+                <p className="text-sm font-semibold text-cream">
+                  {s.name} <span className="text-xs font-normal text-muted">({s.traits.join(', ')})</span>
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  Skill {s.skill} · Speed {s.speed} · Wage {rupees(s.wage)}/day
+                </p>
+                <div className="mt-1 flex gap-3 text-xs">
+                  <span className={s.mood < 30 ? 'text-red' : 'text-green'}>Mood {Math.round(s.mood)}</span>
+                  <span className={s.fatigue > 70 ? 'text-red' : 'text-muted'}>Fatigue {Math.round(s.fatigue)}</span>
+                </div>
+              </div>
+            ))
+          ) : planning.staff.candidates.length > 0 ? (
+            <div className="space-y-1.5">
+              {planning.staff.candidates.map((c) => (
+                <div key={c.id} className="flex items-center gap-2 rounded-lg bg-bg-card px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-cream">
+                      {c.name} <span className="text-xs font-normal text-muted">({c.traits.join(', ')})</span>
+                    </p>
+                    <p className="text-xs text-muted">
+                      Skill {c.skill} · Speed {c.speed} · Wage {rupees(c.wage)}/day
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="min-h-10 rounded-lg bg-gold px-3 text-sm font-semibold text-black"
+                    onClick={() => gameController.dispatch({ type: 'HireStaff', candidateId: c.id })}
+                  >
+                    Hire
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="min-h-11 w-full rounded-lg border border-brown text-sm text-cream disabled:opacity-40"
+              disabled={!planning.staff.canHire}
+              onClick={() => gameController.dispatch({ type: 'RefreshCandidates' })}
+            >
+              See who's looking for work
+            </button>
+          )}
+        </>
+      ) : null}
 
       <SectionTitle>Supplies</SectionTitle>
       <div className="space-y-1.5">
@@ -135,6 +399,7 @@ function MorningPanel() {
                     {ing.priceDeltaPct}%)
                   </span>
                 ) : null}
+                {ing.dealDiscountPct > 0 ? <span className="text-green"> · deal −{ing.dealDiscountPct}%</span> : null}
               </p>
             </div>
             <button
@@ -235,6 +500,11 @@ function ServicePanel() {
         <Stat label="Revenue" value={rupees(service.revenue)} tone="good" />
         <Stat label="In queue" value={String(service.queueLength)} />
       </div>
+      {service.jammed ? (
+        <p className="mt-2 text-center text-xs font-semibold text-red">⚡ Kettle jammed — service stalled!</p>
+      ) : service.equipmentCondition < 35 ? (
+        <p className="mt-2 text-center text-xs text-orange">⚠️ Kettle condition low ({service.equipmentCondition}%)</p>
+      ) : null}
       <div className="mt-3 flex gap-2">
         {([1, 4] as const).map((s) => (
           <button
@@ -257,7 +527,8 @@ function ServicePanel() {
         </button>
       </div>
       <p className="mt-2 text-center text-xs text-muted">
-        {service.visitorsArrived}/{service.visitorsPlanned} of today's likely visitors have come by.
+        {service.visitorsArrived}/{service.visitorsPlanned} of today's likely visitors have come by
+        {service.staffed ? ' · staff on the counter' : ''}.
       </p>
     </div>
   )
@@ -285,15 +556,17 @@ function EveningPanel() {
         <LedgerRow label={`Revenue (${l.served} cups)`} value={l.revenue} />
         <LedgerRow label="Ingredients used" value={-l.cogs} />
         <LedgerRow label="Spoiled stock" value={-l.waste} />
+        {l.wages > 0 ? <LedgerRow label="Staff wages" value={-l.wages} /> : null}
         <div className="my-1 border-t border-brown/60" />
         <LedgerRow label="Day profit" value={l.profit} bold />
         <p className="mt-2 text-xs text-muted">
-          Cash spent on supplies this morning: {rupees(l.purchases)} · Cash now: {rupees(evening.cash)}
+          Cash spent on supplies this morning: {rupees(l.purchases)} · Cash now: {rupees(evening.cash)} · reputation{' '}
+          {Math.round(l.reputation)}
         </p>
         {l.lostTotal > 0 ? (
           <p className="mt-1 text-xs text-red">
             {l.lostTotal} walked away — {l.lost.price} price, {l.lost.stock} sold out, {l.lost.patience} wait,{' '}
-            {l.lost.full} full queue
+            {l.lost.full} full queue{l.lost.mistake > 0 ? `, ${l.lost.mistake} mistakes` : ''}
           </p>
         ) : null}
       </div>

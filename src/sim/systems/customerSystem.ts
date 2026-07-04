@@ -1,4 +1,5 @@
 import { ECONOMY } from '../../content/balance/economy'
+import { TIER_BALANCE } from '../../content/balance/tier'
 import { CUSTOMERS_BY_ID, type CustomerDef } from '../../content/customers'
 import { RECIPE_IDS, type RecipeId } from '../../content/recipes'
 import type { SimEvent } from '../core/events'
@@ -8,21 +9,26 @@ function clampLoyalty(v: number): number {
   return Math.max(0, Math.min(100, v))
 }
 
+const LOSS_BY_REASON: Record<LostReason, number> = {
+  patience: ECONOMY.loyalty.lossPatience,
+  stock: ECONOMY.loyalty.lossStock,
+  price: ECONOMY.loyalty.lossPrice,
+  full: ECONOMY.loyalty.lossFull,
+  mistake: ECONOMY.loyalty.lossMistake,
+}
+
 export function loseCustomer(world: World, customerId: string, reason: LostReason): SimEvent {
   const state = world.customers[customerId]
   if (state) {
-    const hit =
-      reason === 'patience'
-        ? ECONOMY.loyalty.lossPatience
-        : reason === 'stock'
-          ? ECONOMY.loyalty.lossStock
-          : reason === 'price'
-            ? ECONOMY.loyalty.lossPrice
-            : ECONOMY.loyalty.lossFull
-    state.loyalty = clampLoyalty(state.loyalty + hit)
+    state.loyalty = clampLoyalty(state.loyalty + LOSS_BY_REASON[reason])
   }
   world.today.lost[reason] += 1
   return { type: 'CustomerLeft', customerId, reason }
+}
+
+/** Queue seats: a fixed stall (Tier 1+) seats more customers than a cart. */
+export function effectiveQueueCapacity(world: World): number {
+  return ECONOMY.queueCapacity + (world.company.tier >= 1 ? TIER_BALANCE.stallQueueCapacityBonus : 0)
 }
 
 /**
@@ -60,7 +66,7 @@ export function tickCustomers(world: World): SimEvent[] {
     t.nextVisitIdx += 1
     const def = CUSTOMERS_BY_ID.get(visit.customerId)
     if (!def) continue
-    if (world.outlet.queue.length >= ECONOMY.queueCapacity) {
+    if (world.outlet.queue.length >= effectiveQueueCapacity(world)) {
       events.push(loseCustomer(world, def.id, 'full'))
       continue
     }

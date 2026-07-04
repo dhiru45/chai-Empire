@@ -31,6 +31,12 @@ export class SaveManager {
    * rethrown so the UI can warn instead of silently starting over.
    */
   async load(): Promise<World | null> {
+    const result = await this.loadWithMeta()
+    return result?.world ?? null
+  }
+
+  /** Like load(), but also returns the wall-clock savedAt for offline-time math. */
+  async loadWithMeta(): Promise<{ world: World; savedAt: string } | null> {
     let best: { savedAt: string; world: World } | null = null
     let newerVersionError: SaveMigrationError | null = null
     for (const store of this.stores) {
@@ -52,7 +58,7 @@ export class SaveManager {
       }
     }
     if (!best && newerVersionError) throw newerVersionError
-    return best?.world ?? null
+    return best
   }
 
   async clear(): Promise<void> {

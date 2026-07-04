@@ -39,6 +39,7 @@ const EconomyBalanceSchema = z.object({
     lossStock: z.number().negative(),
     lossPrice: z.number().negative(),
     lossFull: z.number().negative(),
+    lossMistake: z.number().negative(),
     /** Visit probability = base + loyalty/100 · loyaltyBonus, × weather. */
     visitBase: z.number().min(0).max(1),
     visitLoyaltyBonus: z.number().min(0).max(1),
@@ -54,6 +55,10 @@ const EconomyBalanceSchema = z.object({
     servedPerXp: z.number().positive(),
     satisfactionBonus: z.number().min(0),
     satisfactionThreshold: z.number().min(0).max(1),
+  }),
+  reputation: z.object({
+    /** ΔreputationPerDay = (avgSatisfaction·100 − reputation) · reversionRate (GDD §6.2). */
+    reversionRate: z.number().min(0).max(1),
   }),
 })
 
@@ -73,6 +78,7 @@ export const ECONOMY: EconomyBalance = EconomyBalanceSchema.parse({
     lossStock: -6,
     lossPrice: -3,
     lossFull: -3,
+    lossMistake: -8,
     visitBase: 0.35,
     visitLoyaltyBonus: 0.35,
     startMin: 10,
@@ -85,6 +91,7 @@ export const ECONOMY: EconomyBalance = EconomyBalanceSchema.parse({
     satisfactionBonus: 6,
     satisfactionThreshold: 0.7,
   },
+  reputation: { reversionRate: 0.15 },
 })
 
 /** Cumulative XP needed to go from level n to n+1 (GDD §3.1). */

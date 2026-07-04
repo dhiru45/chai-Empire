@@ -3,6 +3,8 @@ import type { HudSnapshot } from '../sim/selectors/hud'
 import type { PlanningView } from '../sim/selectors/planning'
 import type { ServiceView } from '../sim/selectors/service'
 import type { EveningView } from '../sim/selectors/evening'
+import type { QuestView } from '../sim/selectors/quests'
+import type { OfflineSummary } from '../sim/offline'
 
 /**
  * UI-only state. The sim World never lives here — the GameController pushes
@@ -19,9 +21,12 @@ export interface UiState {
   planning: PlanningView | null
   service: ServiceView | null
   evening: EveningView | null
+  quests: QuestView[]
   speed: 1 | 4
   toast: string | null
   levelUp: number | null
+  questsOpen: boolean
+  offlineSummary: OfflineSummary | null
 }
 
 export const useUiStore = create<UiState>(() => ({
@@ -32,7 +37,10 @@ export const useUiStore = create<UiState>(() => ({
   planning: null,
   service: null,
   evening: null,
+  quests: [],
   speed: 1,
   toast: null,
   levelUp: null,
+  questsOpen: false,
+  offlineSummary: null,
 }))

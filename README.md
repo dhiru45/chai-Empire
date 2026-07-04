@@ -2,7 +2,7 @@
 
 A business simulation RPG for Android: from one roadside chai cart to an international tea empire. TypeScript · Three.js (from M1) · Vite · PWA · Capacitor.
 
-**Status:** v0.1 "First Cart" — the 3D game is playable at `npm run dev`: a full business-day loop (plan → service → review) with a cost-based economy, 25 named customers with loyalty memory, weather, and a morning newspaper. The 2D prototype remains available from the menu until M2 feature parity.
+**Status:** M2 "The Tapri" — the 3D game is playable at `npm run dev`: a full business-day loop (plan → service → review) with a cost-based economy, 25 named customers with loyalty memory, weather, a morning newspaper, staff hiring, supplier deals, equipment upkeep, morning dilemma cards, 15 quests, 2 regulars' story arcs, and offline day simulation. The 2D prototype remains available from the menu.
 
 ## Documentation
 

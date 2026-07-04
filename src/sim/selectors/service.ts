@@ -12,17 +12,23 @@ export interface ServiceView {
   queueLength: number
   visitorsPlanned: number
   visitorsArrived: number
+  equipmentCondition: number
+  jammed: boolean
+  staffed: boolean
 }
 
 export function selectService(world: World): ServiceView {
   const t = world.today
   return {
     served: t.served,
-    lostTotal: t.lost.price + t.lost.full + t.lost.patience + t.lost.stock,
+    lostTotal: t.lost.price + t.lost.full + t.lost.patience + t.lost.stock + t.lost.mistake,
     revenue: t.revenue,
     queueLength: world.outlet.queue.length,
     visitorsPlanned: t.plannedVisits.length,
     visitorsArrived: t.nextVisitIdx,
+    equipmentCondition: Math.round(world.outlet.equipmentCondition),
+    jammed: world.outlet.jamTicksRemaining > 0,
+    staffed: Object.keys(world.staff).length > 0,
   }
 }
 
@@ -35,6 +41,8 @@ export interface SceneModel {
   phase: DayPhase
   minuteOfDay: number
   weather: WeatherKind
+  tier: 0 | 1
+  staffed: boolean
   queue: Array<{ customerId: string; name: string; recipeEmoji: string }>
 }
 
@@ -43,6 +51,8 @@ export function selectScene(world: Readonly<World>): SceneModel {
     phase: world.time.phase,
     minuteOfDay: world.time.minuteOfDay,
     weather: world.market.weather,
+    tier: world.company.tier,
+    staffed: Object.keys(world.staff).length > 0,
     queue: world.outlet.queue.map((q) => ({
       customerId: q.customerId,
       name: CUSTOMERS_BY_ID.get(q.customerId)?.name ?? '?',

@@ -1,6 +1,7 @@
 import { TIME_BALANCE } from '../../content/balance/time'
 import { tickCustomers } from '../systems/customerSystem'
 import { finalizeDay } from '../systems/eveningSystem'
+import { evaluateQuests } from '../systems/missionSystem'
 import { tickService } from '../systems/serviceSystem'
 import { tickTime } from '../systems/timeSystem'
 import { applyCommand, validateCommand, type Command } from './commands'
@@ -21,7 +22,7 @@ import type { World } from './world'
  *
  * System order per tick (fixed, documented):
  *   commands → time → customers (arrivals/patience) → service → [evening
- *   finalize once when the clock hits closing time].
+ *   finalize once when the clock hits closing time] → quest evaluation.
  */
 export class Simulation {
   private world: World
@@ -110,6 +111,8 @@ export class Simulation {
     if (timeEvents.some((e) => e.type === 'PhaseChanged' && e.phase === 'evening')) {
       events.push(...finalizeDay(this.world))
     }
+    // 4. Quest progress is derived from World facts — cheap to recheck every tick.
+    events.push(...evaluateQuests(this.world))
     return events
   }
 }

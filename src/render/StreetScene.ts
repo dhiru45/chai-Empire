@@ -27,6 +27,7 @@ const PALETTE = {
   canopyTrim: 0xf5c842,
   wheel: 0x4a3520,
   kettle: 0xd9d0c1,
+  brick: 0x7a4a35,
   building: [0xc9a86b, 0xb87f5f, 0xa8926b, 0x99756a],
   tree: 0x4d7c3a,
   trunk: 0x6b4a2b,
@@ -72,6 +73,11 @@ export class StreetScene {
   private happyTex: THREE.CanvasTexture
   private sadTex: THREE.CanvasTexture
   private steam: THREE.Mesh[] = []
+  private wheels: THREE.Mesh[] = []
+  private stallExtras: THREE.Group = new THREE.Group()
+  private staffFigure: THREE.Group = new THREE.Group()
+  private lastTier: 0 | 1 = 0
+  private lastStaffed = false
   private zoom = 1
   private orbit = 0
   private pointers = new Map<number, { x: number; y: number }>()
@@ -184,6 +190,7 @@ export class StreetScene {
       wheel.rotation.x = Math.PI / 2
       wheel.position.set(x, 0.34, 0.62)
       cart.add(wheel)
+      this.wheels.push(wheel)
     }
     for (const x of [-1.05, 1.05]) {
       this.box(0.07, 1.5, 0.07, PALETTE.trunk, x, 2.05, 0, cart)
@@ -212,6 +219,27 @@ export class StreetScene {
       glass.position.set(0.25 + i * 0.16, 1.37, 0.22)
       cart.add(glass)
     }
+
+    // Tier 1 "fixed stall" dressing — a brick base under the (now static)
+    // cart and a hanging signboard. Hidden until the player upgrades.
+    this.box(2.3, 0.4, 1.15, PALETTE.brick, 0, 0.2, 0, this.stallExtras)
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.4, 0.05), this.mat(PALETTE.canopyTrim))
+    sign.position.set(0, 2.35, 0.74)
+    this.stallExtras.add(sign)
+    this.stallExtras.visible = false
+    cart.add(this.stallExtras)
+
+    // A staff member behind the counter, visible once hired.
+    const shirt = this.mat(0x2e7d5b)
+    const staffBody = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.85, 8), shirt)
+    staffBody.position.set(0, 0.62, -0.35)
+    this.staffFigure.add(staffBody)
+    const staffHead = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 7), this.mat(PALETTE.skinTones[2]!))
+    staffHead.position.set(0, 1.28, -0.35)
+    this.staffFigure.add(staffHead)
+    this.staffFigure.visible = false
+    cart.add(this.staffFigure)
+
     this.scene.add(cart)
   }
 
@@ -332,6 +360,15 @@ export class StreetScene {
     this.updateFigures(dtSec)
     this.updateLighting(model)
     this.updateWeather(model, dtSec)
+    if (model.tier !== this.lastTier) {
+      this.lastTier = model.tier
+      this.stallExtras.visible = model.tier >= 1
+      for (const wheel of this.wheels) wheel.visible = model.tier < 1
+    }
+    if (model.staffed !== this.lastStaffed) {
+      this.lastStaffed = model.staffed
+      this.staffFigure.visible = model.staffed
+    }
     for (let i = 0; i < this.steam.length; i++) {
       const puff = this.steam[i]!
       const t = (this.elapsed * 0.7 + i * 0.33) % 1

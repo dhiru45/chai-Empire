@@ -3,6 +3,7 @@ import {
   migrateLegacyToV2,
   migrateToLatest,
   migrateV2ToV3,
+  migrateV3ToV4,
   SaveMigrationError,
   type SaveFile,
 } from '../../src/platform/save/migrations'
@@ -47,6 +48,12 @@ describe('legacy prototype migration (v1 → latest)', () => {
     expect(world.outlet.menu.plain.enabled).toBe(true)
     expect(world.market.packPrices.milk).toBeGreaterThan(0)
     expect(world.news.headline.length).toBeGreaterThan(0)
+    // v4 additions are fully formed:
+    expect(world.company.tier).toBe(0)
+    expect(world.company.lifetime.decisionsResolved).toBe(0)
+    expect(world.outlet.equipmentCondition).toBe(100)
+    expect(world.outlet.reputation).toBe(50)
+    expect(Object.keys(world.quests).length).toBeGreaterThan(0)
   })
 
   it('re-derives day from serves instead of trusting the buggy counter', () => {
@@ -82,11 +89,34 @@ describe('v2 → v3 migration', () => {
     const world = migrateV2ToV3(v2)
     expect(world.meta.schemaVersion).toBe(3)
     expect(world.player).toEqual(v2.player)
-    expect(world.company).toEqual(v2.company)
+    expect(world.company.name).toBe(v2.company.name)
+    expect(world.company.cash).toBe(v2.company.cash)
+    expect(world.company.lifetime).toEqual({ ...v2.company.lifetime, decisionsResolved: 0 })
     expect(world.time.day).toBe(v2.time.day)
     expect(world.time.phase).toBe('morning')
     expect(world.outlet.inventory.tea).toBeGreaterThan(0)
     expect(world.today.plannedVisits).toEqual([])
+  })
+})
+
+describe('v3 → v4 migration', () => {
+  it('adds tier/staff/suppliers/quests/stories around the carried core', () => {
+    const v2 = migrateLegacyToV2(legacyFixture)
+    const v3 = migrateV2ToV3(v2)
+    const world = migrateV3ToV4(v3)
+    expect(world.meta.schemaVersion).toBe(4)
+    expect(world.company.name).toBe(v3.company.name)
+    expect(world.company.cash).toBe(v3.company.cash)
+    expect(world.company.tier).toBe(0)
+    expect(world.company.lifetime.customersServed).toBe(v3.company.lifetime.customersServed)
+    expect(world.company.lifetime.decisionsResolved).toBe(0)
+    expect(world.outlet.menu).toEqual(v3.outlet.menu)
+    expect(world.outlet.inventory).toEqual(v3.outlet.inventory)
+    expect(world.outlet.equipmentCondition).toBe(100)
+    expect(Object.keys(world.staff)).toHaveLength(0)
+    expect(Object.keys(world.suppliers).length).toBeGreaterThan(0)
+    expect(Object.keys(world.stories).length).toBeGreaterThan(0)
+    expect(world.pendingDecision).toBeNull()
   })
 })
 

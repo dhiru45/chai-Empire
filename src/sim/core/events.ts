@@ -1,4 +1,5 @@
 import type { RecipeId } from '../../content/recipes'
+import type { SupplierId } from '../../content/suppliers'
 import type { Command } from './commands'
 import type { DayPhase } from './time'
 import type { LostReason } from './world'
@@ -16,3 +17,11 @@ export type SimEvent =
   | { type: 'CustomerServed'; customerId: string; recipeId: RecipeId; price: number; satisfaction: number }
   | { type: 'CustomerLeft'; customerId: string; reason: LostReason }
   | { type: 'LevelUp'; level: number }
+  | { type: 'StaffHired'; candidateId: string }
+  | { type: 'StaffResigned'; staffId: string; name: string }
+  | { type: 'EquipmentJammed' }
+  | { type: 'SupplierDealBroken'; supplierId: SupplierId }
+  | { type: 'SupplierDealCompleted'; supplierId: SupplierId }
+  | { type: 'QuestCompleted'; questId: string }
+  | { type: 'StoryAdvanced'; storyId: string; stage: number; completed: boolean }
+  | { type: 'TierUpgraded'; tier: number }

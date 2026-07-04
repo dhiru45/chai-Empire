@@ -4,13 +4,17 @@ import type { SimEvent } from '../core/events'
 import { money } from '../core/money'
 import type { World } from '../core/world'
 import { unitPrices } from './marketSystem'
+import { nightlyStaffUpkeep } from './staffSystem'
+import { settleDeals } from './supplierSystem'
 
 const LEVEL_CAP = 60
 
 /**
  * Runs once when service closes: anyone still queued is turned away (shop's
- * shut), perishables spoil, the day's ledger is finalized into history, and
- * XP is awarded — so the evening review screen shows the complete truth.
+ * shut), perishables spoil, staff are paid and may resign, supplier deals
+ * are settled, reputation mean-reverts toward the day's satisfaction, the
+ * ledger is finalized, and XP/levels are awarded — so the evening review
+ * screen shows the complete truth in one pass.
  */
 export function finalizeDay(world: World): SimEvent[] {
   const events: SimEvent[] = []
@@ -23,6 +27,7 @@ export function finalizeDay(world: World): SimEvent[] {
   }
   world.outlet.queue = []
   world.outlet.serviceCooldown = 0
+  world.outlet.jamTicksRemaining = 0
 
   // Perishables spoil overnight, valued at today's unit prices.
   const prices = unitPrices(world)
@@ -34,9 +39,21 @@ export function finalizeDay(world: World): SimEvent[] {
   }
   waste = money(waste)
 
+  events.push(...nightlyStaffUpkeep(world))
+  events.push(...settleDeals(world))
+
   const t = world.today
   const avgSatisfaction = t.served > 0 ? t.satisfactionSum / t.served : 0
-  const profit = money(t.revenue - t.cogs - waste)
+  const wages = t.wagesPaid
+  const profit = money(t.revenue - t.cogs - waste - wages)
+
+  if (t.served > 0) {
+    const target = avgSatisfaction * 100
+    world.outlet.reputation = Math.max(
+      0,
+      Math.min(100, world.outlet.reputation + (target - world.outlet.reputation) * ECONOMY.reputation.reversionRate),
+    )
+  }
 
   let xp = ECONOMY.xp.dayBase
   xp += Math.max(0, Math.floor(profit / ECONOMY.xp.profitPerXp))
@@ -52,13 +69,15 @@ export function finalizeDay(world: World): SimEvent[] {
     purchases: t.purchases,
     cogs: t.cogs,
     waste,
+    wages,
     profit,
     served: t.served,
-    lostTotal: t.lost.price + t.lost.full + t.lost.patience + t.lost.stock,
+    lostTotal: t.lost.price + t.lost.full + t.lost.patience + t.lost.stock + t.lost.mistake,
     lost: { ...t.lost },
     soldByRecipe: { ...t.soldByRecipe },
     avgSatisfaction,
     xpGained: xp,
+    reputation: world.outlet.reputation,
   }
 
   world.player.xp += xp
