@@ -150,12 +150,14 @@ export function applyCommand(world: World, command: Command): SimEvent[] {
     }
     case 'UpgradeToStall': {
       world.company.cash = money(world.company.cash - TIER_BALANCE.stallUpgradeCost)
+      world.today.upgradeSpend = money(world.today.upgradeSpend + TIER_BALANCE.stallUpgradeCost)
       world.company.tier = 1
       rollCandidates(world)
       return [{ type: 'TierUpgraded', tier: 1 }]
     }
     case 'RepairEquipment': {
       world.company.cash = money(world.company.cash - EQUIPMENT_BALANCE.repairCost)
+      world.today.repairs = money(world.today.repairs + EQUIPMENT_BALANCE.repairCost)
       repairEquipment(world)
       return []
     }
@@ -180,7 +182,7 @@ export function applyCommand(world: World, command: Command): SimEvent[] {
       world.time.day += 1
       world.time.phase = 'morning'
       world.time.minuteOfDay = TIME_BALANCE.openMinute
-      world.today = emptyToday()
+      world.today = { ...emptyToday(), cashAtDayStart: world.company.cash }
       rollNewDay(world)
       return [
         { type: 'DayCompleted', day: completedDay },

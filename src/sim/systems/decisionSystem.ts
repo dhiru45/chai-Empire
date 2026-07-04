@@ -20,9 +20,13 @@ export function rollDecision(world: World): void {
 
 function applyEffect(world: World, effect: DecisionEffect): void {
   switch (effect.kind) {
-    case 'cash':
-      world.company.cash = money(Math.max(0, world.company.cash + effect.amount))
+    case 'cash': {
+      const before = world.company.cash
+      world.company.cash = money(Math.max(0, before + effect.amount))
+      // Record the *actual* movement (the zero floor can truncate a penalty).
+      world.today.decisionsNet = money(world.today.decisionsNet + (world.company.cash - before))
       return
+    }
     case 'reputation':
       world.outlet.reputation = Math.max(0, Math.min(100, world.outlet.reputation + effect.amount))
       return

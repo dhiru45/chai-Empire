@@ -615,23 +615,38 @@ function EveningPanel() {
   return (
     <div>
       <p className="mt-1 text-center text-sm font-semibold text-gold">Day {l.day} — closing the books</p>
+
+      {/* Operating result: how the business performed. */}
       <div className="mt-2 rounded-xl border border-brown bg-bg-card p-3 text-sm">
+        <p className="mb-1 text-[0.65rem] uppercase tracking-widest text-muted">Operating result</p>
         <LedgerRow label={`Revenue (${l.served} cups)`} value={l.revenue} />
         <LedgerRow label="Ingredients used" value={-l.cogs} />
         <LedgerRow label="Spoiled stock" value={-l.waste} />
         {l.wages > 0 ? <LedgerRow label="Staff wages" value={-l.wages} /> : null}
         <div className="my-1 border-t border-brown/60" />
         <LedgerRow label="Day profit" value={l.profit} bold />
-        <p className="mt-2 text-xs text-muted">
-          Cash spent on supplies this morning: {rupees(l.purchases)} · Cash now: {rupees(evening.cash)} · reputation{' '}
-          {Math.round(l.reputation)}
-        </p>
         {l.lostTotal > 0 ? (
           <p className="mt-1 text-xs text-red">
             {l.lostTotal} walked away — {l.lost.price} price, {l.lost.stock} sold out, {l.lost.patience} wait,{' '}
             {l.lost.full} full queue{l.lost.mistake > 0 ? `, ${l.lost.mistake} mistakes` : ''}
           </p>
         ) : null}
+        <p className="mt-1 text-xs text-muted">Reputation {Math.round(l.reputation)}</p>
+      </div>
+
+      {/* Cash book: every rupee that moved, reconciled to the HUD balance. */}
+      <div className="mt-2 rounded-xl border border-brown bg-bg-card p-3 text-sm">
+        <p className="mb-1 text-[0.65rem] uppercase tracking-widest text-muted">Cash book</p>
+        <LedgerRow label="Started the day with" value={l.cashStart} neutral />
+        {l.purchases > 0 ? <LedgerRow label="Supplies bought" value={-l.purchases} /> : null}
+        {l.repairs > 0 ? <LedgerRow label="Kettle repairs" value={-l.repairs} /> : null}
+        {l.upgradeSpend > 0 ? <LedgerRow label="Stall upgrade" value={-l.upgradeSpend} /> : null}
+        {l.decisionsNet !== 0 ? <LedgerRow label="Morning dilemma" value={l.decisionsNet} /> : null}
+        <LedgerRow label="Chai sales" value={l.revenue} />
+        {l.wages > 0 ? <LedgerRow label="Staff wages" value={-l.wages} /> : null}
+        {l.rewards > 0 ? <LedgerRow label="Quest & story rewards" value={l.rewards} /> : null}
+        <div className="my-1 border-t border-brown/60" />
+        <LedgerRow label="Tonight's balance" value={l.cashEnd} bold neutral />
       </div>
       {evening.soldLines.length > 0 ? (
         <p className="mt-2 text-center text-xs text-muted">
@@ -664,11 +679,24 @@ function EveningPanel() {
   )
 }
 
-function LedgerRow({ label, value, bold }: { label: string; value: number; bold?: boolean }) {
+function LedgerRow({
+  label,
+  value,
+  bold,
+  neutral,
+}: {
+  label: string
+  value: number
+  bold?: boolean
+  /** Balances aren't gains or losses — render them plain, not green/red. */
+  neutral?: boolean
+}) {
   return (
     <div className={`flex justify-between ${bold ? 'font-bold' : ''}`}>
       <span className={bold ? 'text-cream' : 'text-muted'}>{label}</span>
-      <span className={value >= 0 ? 'text-green' : 'text-red'}>{rupees(value)}</span>
+      <span className={neutral ? 'text-gold' : value >= 0 ? 'text-green' : 'text-red'}>
+        {rupees(value)}
+      </span>
     </div>
   )
 }

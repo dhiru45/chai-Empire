@@ -122,6 +122,16 @@ export interface TodayState {
   /** Packs bought today per ingredient, for supplier deal commitments. */
   packsBoughtByIngredient: Record<IngredientId, number>
   wagesPaid: number
+  /** Cash balance when this day began (set at CloseDay) — anchors the cash book. */
+  cashAtDayStart: number
+  /** Cash received from quest completions and story rewards today. */
+  rewards: number
+  /** Net cash effect of resolved dilemma cards today (can be negative). */
+  decisionsNet: number
+  /** Cash spent on equipment repairs today. */
+  repairs: number
+  /** Cash spent on the stall upgrade today. */
+  upgradeSpend: number
 }
 
 export interface DayLedger {
@@ -134,6 +144,14 @@ export interface DayLedger {
   wages: number
   /** revenue − cogs − waste − wages (operating profit, not cash flow). */
   profit: number
+  /** Cash book: every rupee that moved today, reconciled start → end. */
+  rewards: number
+  decisionsNet: number
+  repairs: number
+  upgradeSpend: number
+  cashStart: number
+  /** Must equal cashStart − purchases − repairs − upgradeSpend + decisionsNet + revenue − wages + rewards, and match the HUD. */
+  cashEnd: number
   served: number
   lostTotal: number
   lost: Record<LostReason, number>
@@ -225,6 +243,11 @@ export function emptyToday(): TodayState {
       number
     >,
     wagesPaid: 0,
+    cashAtDayStart: 0,
+    rewards: 0,
+    decisionsNet: 0,
+    repairs: 0,
+    upgradeSpend: 0,
   }
 }
 
@@ -306,7 +329,7 @@ export function createWorldShell(opts: CreateWorldOptions): World {
       STORY_IDS.map((id) => [id, { stage: 0, completed: false, lastAdvancedDay: 0 }]),
     ) as Record<StoryId, StoryState>,
     pendingDecision: null,
-    today: emptyToday(),
+    today: { ...emptyToday(), cashAtDayStart: ECONOMY.startingCash },
     news: { day: 1, masthead: '', headline: '', weather: 'sunny' },
     history: { lastLedger: null },
     rng,

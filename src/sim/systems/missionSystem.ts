@@ -42,6 +42,7 @@ export function evaluateQuests(world: World): SimEvent[] {
     if (runtime.progress >= def.target) {
       runtime.completed = true
       world.company.cash = money(world.company.cash + def.rewardCash)
+      world.today.rewards = money(world.today.rewards + def.rewardCash)
       world.player.xp += def.rewardXp
       events.push({ type: 'QuestCompleted', questId: def.id })
     }

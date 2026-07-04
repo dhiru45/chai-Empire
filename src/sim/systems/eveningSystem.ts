@@ -4,6 +4,7 @@ import type { SimEvent } from '../core/events'
 import { money } from '../core/money'
 import type { World } from '../core/world'
 import { unitPrices } from './marketSystem'
+import { evaluateQuests } from './missionSystem'
 import { nightlyStaffUpkeep } from './staffSystem'
 import { settleDeals } from './supplierSystem'
 
@@ -55,6 +56,11 @@ export function finalizeDay(world: World): SimEvent[] {
     )
   }
 
+  // Award any quests satisfied by the day's final numbers BEFORE the ledger
+  // snapshot, so every rupee of reward cash appears in tonight's cash book —
+  // rewards landing after the snapshot were the "ghost money" players saw.
+  events.push(...evaluateQuests(world))
+
   let xp = ECONOMY.xp.dayBase
   xp += Math.max(0, Math.floor(profit / ECONOMY.xp.profitPerXp))
   xp += Math.floor(t.served / ECONOMY.xp.servedPerXp)
@@ -71,6 +77,12 @@ export function finalizeDay(world: World): SimEvent[] {
     waste,
     wages,
     profit,
+    rewards: t.rewards,
+    decisionsNet: t.decisionsNet,
+    repairs: t.repairs,
+    upgradeSpend: t.upgradeSpend,
+    cashStart: t.cashAtDayStart,
+    cashEnd: world.company.cash,
     served: t.served,
     lostTotal: t.lost.price + t.lost.full + t.lost.patience + t.lost.stock + t.lost.mistake,
     lost: { ...t.lost },

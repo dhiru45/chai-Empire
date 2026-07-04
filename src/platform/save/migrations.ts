@@ -168,6 +168,7 @@ function migrateV2ToV3(v2: WorldV2): World {
   }
   shell.player = v2.player
   shell.company = { ...shell.company, name: v2.company.name, cash: v2.company.cash, lifetime: { ...shell.company.lifetime, ...v2.company.lifetime } }
+  shell.today.cashAtDayStart = shell.company.cash
   for (const [stream, state] of Object.entries(v2.rng)) {
     if (stream in shell.rng && typeof state === 'number') {
       shell.rng[stream as keyof typeof shell.rng] = state >>> 0
@@ -204,6 +205,7 @@ function migrateV3ToV4(v3: WorldV3): World {
     lifetime: { ...shell.company.lifetime, ...v3.company.lifetime },
   }
   shell.customers = v3.customers
+  shell.today.cashAtDayStart = shell.company.cash
   shell.outlet = {
     ...shell.outlet,
     menu: v3.outlet.menu as World['outlet']['menu'],

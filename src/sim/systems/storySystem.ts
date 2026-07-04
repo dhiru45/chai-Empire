@@ -27,6 +27,7 @@ export function advanceStoryOnServe(
     if (isFinal) {
       state.completed = true
       world.company.cash = money(world.company.cash + def.finalReward.cash)
+      world.today.rewards = money(world.today.rewards + def.finalReward.cash)
       world.player.xp += def.finalReward.xp
     }
     events.push({ type: 'StoryAdvanced', storyId: id, stage: state.stage, completed: isFinal })

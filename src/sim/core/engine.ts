@@ -107,12 +107,15 @@ export class Simulation {
       events.push(...tickCustomers(this.world))
       events.push(...tickService(this.world))
     }
-    // 3. Close-of-service bookkeeping, exactly once per day.
+    // 3. Quest progress is derived from World facts — cheap to recheck every
+    //    tick. Runs BEFORE finalize so reward cash is on the books before the
+    //    evening ledger snapshots the cash position (finalize re-evaluates
+    //    for quests satisfied only by day-end numbers).
+    events.push(...evaluateQuests(this.world))
+    // 4. Close-of-service bookkeeping, exactly once per day.
     if (timeEvents.some((e) => e.type === 'PhaseChanged' && e.phase === 'evening')) {
       events.push(...finalizeDay(this.world))
     }
-    // 4. Quest progress is derived from World facts — cheap to recheck every tick.
-    events.push(...evaluateQuests(this.world))
     return events
   }
 }

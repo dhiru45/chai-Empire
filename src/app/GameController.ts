@@ -9,6 +9,7 @@ import type { World } from '../sim/core/world'
 import { createWorld } from '../sim/createWorld'
 import { runOfflineDays } from '../sim/offline'
 import { CUSTOMERS_BY_ID } from '../content/customers'
+import { QUESTS } from '../content/quests'
 import { STORIES, type StoryId } from '../content/stories'
 import { selectEvening } from '../sim/selectors/evening'
 import { selectHud } from '../sim/selectors/hud'
@@ -238,8 +239,11 @@ export class GameController {
         return 'A supplier deal fell through — the commitment was missed.'
       case 'SupplierDealCompleted':
         return 'A supplier deal was honored in full — trust grows.'
-      case 'QuestCompleted':
-        return 'Quest completed!'
+      case 'QuestCompleted': {
+        const quest = QUESTS.find((q) => q.id === e.questId)
+        if (!quest) return 'Quest completed!'
+        return `🏆 ${quest.title} complete! +₹${quest.rewardCash}, +${quest.rewardXp} XP`
+      }
       case 'StoryAdvanced': {
         const story = STORIES[e.storyId as StoryId]
         const name = story ? CUSTOMERS_BY_ID.get(story.customerId)?.name : undefined
