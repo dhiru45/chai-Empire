@@ -15,4 +15,7 @@ function productionBase(): string {
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/' : productionBase(),
   plugins: [react(), tailwindcss()],
+  server: {
+    port: Number(process.env.PORT) || 5173,
+  },
 }))

@@ -1,145 +1,42 @@
-# React + TypeScript + Vite
+# Chai Tycoon
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A business simulation RPG for Android: from one roadside chai cart to an international tea empire. TypeScript · Three.js (from M1) · Vite · PWA · Capacitor.
 
-Currently, two official plugins are available:
+**Status:** v0.1 "First Cart" — the 3D game is playable at `npm run dev`: a full business-day loop (plan → service → review) with a cost-based economy, 25 named customers with loyalty memory, weather, and a morning newspaper. The 2D prototype remains available from the menu until M2 feature parity.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Documentation
 
-## React Compiler
+| Doc | Contents |
+|---|---|
+| [docs/01-PROTOTYPE-AUDIT.md](docs/01-PROTOTYPE-AUDIT.md) | Audit of the 2D prototype — what's kept, what's replaced, bugs found |
+| [docs/02-GAME-DESIGN.md](docs/02-GAME-DESIGN.md) | Game Design Document — pillars, day loop, RPG systems, economy |
+| [docs/03-TECHNICAL-DESIGN.md](docs/03-TECHNICAL-DESIGN.md) | Technical Design — sim/render split, determinism, saves, performance |
+| [docs/04-ROADMAP.md](docs/04-ROADMAP.md) | Milestones M0 → launch → 2.0 |
+| [docs/milestones/](docs/milestones/) | Per-milestone completion records |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Layout
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```
+src/sim/        deterministic simulation core (no DOM, no wall clock, no Math.random)
+src/content/    zod-validated game data & balance constants
+src/render/     Three.js street scene (pure presentation, reads SceneModel)
+src/app/        React shell: GameController (sim↔UI bridge), screens, UI store
+src/platform/   saves (versioned + migrations), future: cloud/audio/analytics
+src/legacy/     the 2D prototype, playable until the 3D slice reaches parity
+server/         backend API (leaderboard, stats, cloud save)
+tests/          Vitest suites incl. 200-day determinism runs
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-## Backend API server (for Android integration)
-
-This project now includes a Node.js backend API under `server/index.js` for:
-- global leaderboard
-- per-player stats
-- cloud save state
-
-### Run API server
+## Commands
 
 ```bash
-npm run api:dev
+npm run dev        # play (currently the legacy 2D game)
+npm test           # run the simulation/save test suites
+npm run lint       # eslint
+npm run build      # type-check + production build
+npm run api:dev    # backend API on :4000 (see endpoints below)
 ```
 
-or production style:
+## Backend API
 
-```bash
-npm run api:start
-```
-
-Default port is `4000`. Override with `PORT`, for example:
-
-```bash
-PORT=5000 npm run api:start
-```
-
-PowerShell:
-
-```powershell
-$env:PORT=5000; npm run api:start
-```
-
-### Endpoints
-
-- `GET /health`
-- `GET /api/game/bootstrap`
-- `GET /api/leaderboard?limit=20`
-- `POST /api/leaderboard`
-- `GET /api/players/:playerId/stats`
-- `PUT /api/players/:playerId/stats`
-- `GET /api/players/:playerId/save`
-- `PUT /api/players/:playerId/save`
-
-### Request examples
-
-Submit leaderboard score:
-
-```json
-{
-  "playerId": "player-123",
-  "name": "ChaiMaster",
-  "score": 90210,
-  "level": 18,
-  "date": "2026-05-06T12:00:00.000Z"
-}
-```
-
-Save stats:
-
-```json
-{
-  "level": 18,
-  "xp": 2400,
-  "money": 12050,
-  "reputation": 87,
-  "totalServed": 520,
-  "totalEarned": 48900,
-  "day": 33
-}
-```
-
-Cloud save body can be the full game-state object your Android game wants to persist.
+Endpoints: `GET /health`, `GET /api/game/bootstrap`, `GET|POST /api/leaderboard`, `GET|PUT /api/players/:id/stats`, `GET|PUT /api/players/:id/save`. Default port 4000 (`PORT` to override). Storage is JSON files under `server/data/` — scheduled for a hardened SQLite rewrite in M3 (see TDD §8).
