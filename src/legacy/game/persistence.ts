@@ -172,7 +172,7 @@ export function persistGame(state: GameState): void {
  * storage eviction quirks, and older builds that only used localStorage.
  */
 export async function loadMergedState(): Promise<GameState | null> {
-  let idbState: GameState | null = null
+  let idbState: GameState | null
   try {
     idbState = await loadFromIdb()
   } catch {
