@@ -32,6 +32,7 @@ export class GameController {
   private eventListeners = new Set<(e: SimEvent) => void>()
   private savedWorld: World | null = null
   private savedAt: string | null = null
+  private activityId = 1
 
   constructor() {
     this.saves = new SaveManager([new LocalStorageStore(), new IdbStore()])
@@ -90,7 +91,7 @@ export class GameController {
 
   private attach(sim: Simulation): void {
     this.sim = sim
-    useUiStore.setState({ screen: 'game', speed: 1 })
+    useUiStore.setState({ screen: 'game', speed: 1, activity: [] })
     this.pushAll()
     void this.saveNow()
     this.startLoop()
@@ -188,15 +189,41 @@ export class GameController {
     let phaseChanged = false
     for (const e of events) {
       if (e.type === 'PhaseChanged' || e.type === 'DayCompleted') phaseChanged = true
+      if (e.type === 'PhaseChanged' && e.phase === 'morning') useUiStore.setState({ activity: [] })
       if (e.type === 'LevelUp') useUiStore.setState({ levelUp: e.level })
       const toast = this.toastFor(e)
       if (toast) useUiStore.setState({ toast })
+      this.logActivity(e)
       for (const l of this.eventListeners) l(e)
     }
     if (phaseChanged) {
       this.pushAll()
       void this.saveNow()
     }
+  }
+
+  /** Feeds the on-screen "what just happened" strip during service. */
+  private logActivity(e: SimEvent): void {
+    let entry: { text: string; tone: 'good' | 'bad' } | null = null
+    if (e.type === 'CustomerServed') {
+      const name = CUSTOMERS_BY_ID.get(e.customerId)?.name ?? 'A customer'
+      entry = { text: `☕ Served ${name} — ₹${e.price}`, tone: 'good' }
+    } else if (e.type === 'CustomerLeft') {
+      const name = CUSTOMERS_BY_ID.get(e.customerId)?.name ?? 'A customer'
+      const why: Record<typeof e.reason, string> = {
+        price: 'found it too pricey',
+        full: 'saw a full queue',
+        patience: 'tired of waiting',
+        stock: 'we were sold out',
+        mistake: 'got the wrong order',
+      }
+      entry = { text: `💨 ${name} left — ${why[e.reason]}`, tone: 'bad' }
+    }
+    if (!entry) return
+    const finalEntry = entry
+    useUiStore.setState((s) => ({
+      activity: [{ id: this.activityId++, ...finalEntry }, ...s.activity].slice(0, 4),
+    }))
   }
 
   private toastFor(e: SimEvent): string | null {

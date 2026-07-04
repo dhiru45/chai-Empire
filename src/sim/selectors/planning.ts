@@ -42,7 +42,13 @@ export interface PlanningView {
     /** Ingredient cost per cup at today's prices. */
     unitCost: number
     marginPct: number
+    /** Cups of this recipe the current pantry can brew. */
+    brewableCups: number
+    /** Ingredient names missing for even one cup. */
+    missing: string[]
   }>
+  /** False when no enabled recipe can brew a single cup — opening is futile. */
+  canBrewAny: boolean
   stallUpgrade: { eligible: boolean; cost: number; unlockServed: number; servedSoFar: number } | null
   equipment: { condition: number; repairCost: number; canRepair: boolean }
   staff: {
@@ -71,7 +77,36 @@ export interface PlanningView {
 export function selectPlanning(world: World): PlanningView {
   const prices = unitPrices(world)
   const decision = world.pendingDecision
+  const recipes = RECIPE_IDS.map((id) => {
+    const def = RECIPES[id]
+    const item = world.outlet.menu[id]
+    const unitCost = money(recipeUnitCost(def, prices))
+    let brewableCups = Infinity
+    const missing: string[] = []
+    for (const [ing, amount] of Object.entries(def.usage)) {
+      const stock = world.outlet.inventory[ing as IngredientId] ?? 0
+      brewableCups = Math.min(brewableCups, Math.floor(stock / amount))
+      if (stock < amount) missing.push(INGREDIENTS[ing as IngredientId].name)
+    }
+    if (!Number.isFinite(brewableCups)) brewableCups = 0
+    return {
+      id,
+      name: def.name,
+      emoji: def.emoji,
+      enabled: item.enabled,
+      price: item.price,
+      minPrice: def.minPrice,
+      maxPrice: def.maxPrice,
+      expectedPrice: def.expectedPrice,
+      unitCost,
+      marginPct: item.price > 0 ? Math.round(((item.price - unitCost) / item.price) * 100) : 0,
+      brewableCups,
+      missing,
+    }
+  })
   return {
+    canBrewAny: recipes.some((r) => r.enabled && r.brewableCups > 0),
+    recipes,
     cash: world.company.cash,
     tier: world.company.tier,
     reputation: Math.round(world.outlet.reputation),
@@ -94,23 +129,6 @@ export function selectPlanning(world: World): PlanningView {
         dealDiscountPct: deal && deal.ingredientId === id ? Math.round(deal.discountPct * 100) : 0,
         perishable: def.perishable,
         affordablePacks: Math.max(0, Math.floor(world.company.cash / packPrice)),
-      }
-    }),
-    recipes: RECIPE_IDS.map((id) => {
-      const def = RECIPES[id]
-      const item = world.outlet.menu[id]
-      const unitCost = money(recipeUnitCost(def, prices))
-      return {
-        id,
-        name: def.name,
-        emoji: def.emoji,
-        enabled: item.enabled,
-        price: item.price,
-        minPrice: def.minPrice,
-        maxPrice: def.maxPrice,
-        expectedPrice: def.expectedPrice,
-        unitCost,
-        marginPct: item.price > 0 ? Math.round(((item.price - unitCost) / item.price) * 100) : 0,
       }
     }),
     stallUpgrade:

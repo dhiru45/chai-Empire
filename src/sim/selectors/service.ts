@@ -15,10 +15,13 @@ export interface ServiceView {
   equipmentCondition: number
   jammed: boolean
   staffed: boolean
+  /** Front of the queue — the cup being brewed right now. */
+  nowServing: { name: string; recipeEmoji: string } | null
 }
 
 export function selectService(world: World): ServiceView {
   const t = world.today
+  const front = world.outlet.queue[0]
   return {
     served: t.served,
     lostTotal: t.lost.price + t.lost.full + t.lost.patience + t.lost.stock + t.lost.mistake,
@@ -29,6 +32,12 @@ export function selectService(world: World): ServiceView {
     equipmentCondition: Math.round(world.outlet.equipmentCondition),
     jammed: world.outlet.jamTicksRemaining > 0,
     staffed: Object.keys(world.staff).length > 0,
+    nowServing: front
+      ? {
+          name: CUSTOMERS_BY_ID.get(front.customerId)?.name ?? '?',
+          recipeEmoji: RECIPES[front.recipeId].emoji,
+        }
+      : null,
   }
 }
 

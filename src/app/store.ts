@@ -27,6 +27,8 @@ export interface UiState {
   levelUp: number | null
   questsOpen: boolean
   offlineSummary: OfflineSummary | null
+  /** Rolling feed of the last few service events ("Served Ramesh +₹14"). */
+  activity: Array<{ id: number; text: string; tone: 'good' | 'bad' }>
 }
 
 export const useUiStore = create<UiState>(() => ({
@@ -43,4 +45,5 @@ export const useUiStore = create<UiState>(() => ({
   levelUp: null,
   questsOpen: false,
   offlineSummary: null,
+  activity: [],
 }))

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { IngredientId } from '../content/ingredients'
 import type { RecipeId } from '../content/recipes'
 import type { SupplierId } from '../content/suppliers'
@@ -449,6 +449,11 @@ function MorningPanel() {
                 </span>
                 {r.price > r.expectedPrice ? <span className="text-orange"> · above usual ₹{r.expectedPrice}</span> : null}
               </p>
+              {r.enabled && r.missing.length > 0 ? (
+                <p className="text-xs font-semibold text-red">⚠️ can't brew — no {r.missing.join(', ')}</p>
+              ) : r.enabled ? (
+                <p className="text-xs text-muted">stock for ~{r.brewableCups} cups</p>
+              ) : null}
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -477,12 +482,50 @@ function MorningPanel() {
         ))}
       </div>
 
+      <OpenShopButton canBrewAny={planning.canBrewAny} />
+    </div>
+  )
+}
+
+/**
+ * When the pantry can't brew a single cup of anything on the menu, opening
+ * guarantees a day of walk-aways — require a deliberate second tap so a new
+ * player can't stumble into a "broken-looking" day (found in playtesting).
+ */
+function OpenShopButton({ canBrewAny }: { canBrewAny: boolean }) {
+  const [confirming, setConfirming] = useState(false)
+
+  if (canBrewAny) {
+    return (
       <button
         type="button"
         className="mt-4 min-h-13 w-full rounded-xl bg-orange text-base font-bold text-white"
         onClick={() => gameController.dispatch({ type: 'OpenShop' })}
       >
         ☀️ Open the cart
+      </button>
+    )
+  }
+  return (
+    <div className="mt-4">
+      <p className="mb-2 text-center text-xs font-semibold text-red">
+        ⚠️ You can't brew a single cup — every chai needs milk. Buy supplies first!
+      </p>
+      <button
+        type="button"
+        className={`min-h-13 w-full rounded-xl text-base font-bold ${
+          confirming ? 'bg-red text-white' : 'border border-brown text-muted'
+        }`}
+        onClick={() => {
+          if (confirming) {
+            gameController.dispatch({ type: 'OpenShop' })
+            setConfirming(false)
+          } else {
+            setConfirming(true)
+          }
+        }}
+      >
+        {confirming ? 'Tap again to open with an empty kettle' : 'Open anyway'}
       </button>
     </div>
   )
@@ -491,6 +534,7 @@ function MorningPanel() {
 function ServicePanel() {
   const service = useUiStore((s) => s.service)
   const speed = useUiStore((s) => s.speed)
+  const activity = useUiStore((s) => s.activity)
   if (!service) return null
   return (
     <div>
@@ -504,6 +548,25 @@ function ServicePanel() {
         <p className="mt-2 text-center text-xs font-semibold text-red">⚡ Kettle jammed — service stalled!</p>
       ) : service.equipmentCondition < 35 ? (
         <p className="mt-2 text-center text-xs text-orange">⚠️ Kettle condition low ({service.equipmentCondition}%)</p>
+      ) : null}
+      <p className="mt-2 text-center text-sm text-cream">
+        {service.nowServing ? (
+          <>
+            🫖 Brewing {service.nowServing.recipeEmoji} for{' '}
+            <span className="font-semibold text-gold">{service.nowServing.name}</span>…
+          </>
+        ) : (
+          <span className="text-muted">Kettle's hot — waiting for the next customer…</span>
+        )}
+      </p>
+      {activity.length > 0 ? (
+        <div className="mt-2 space-y-0.5">
+          {activity.map((a) => (
+            <p key={a.id} className={`text-center text-xs ${a.tone === 'good' ? 'text-green' : 'text-red'}`}>
+              {a.text}
+            </p>
+          ))}
+        </div>
       ) : null}
       <div className="mt-3 flex gap-2">
         {([1, 4] as const).map((s) => (
